@@ -240,7 +240,8 @@ const saveLoc=()=>{try{localStorage.setItem(LK,JSON.stringify(loc))}catch(e){}};
 let ERR=[],HIST=[],NOMES=Array(M).fill(''),db=null,user=null,me=null,canW=true,prof={},LOTES=[],myEv=[],myN=0,myKey='',ready=false,pend=false,busy=false,DIA='';
 const sid=x=>String(x||'anon').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80);
 let seq=0;const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6)+(seq++).toString(36);
-function derive(){const ev=[];LOTES.forEach(L=>{const by=L.by||'';(L.ev||[]).forEach(a=>ev.push({id:a[0],k:a[1],c:a[2],mi:a[3],gi:a[4],ts:a[5],t:a[6],nm:a[7]||'',by}))});
+const evs=L=>(L.ev||[]).map(x=>typeof x==='string'?JSON.parse(x):x);
+function derive(){const ev=[];LOTES.forEach(L=>{const by=L.by||'';evs(L).forEach(a=>ev.push({id:a[0],k:a[1],c:a[2],mi:a[3],gi:a[4],ts:a[5],t:a[6],nm:a[7]||'',by}))});
 const seen=new Set(LOTES.map(L=>L.key));if(!seen.has(myKey))myEv.forEach(a=>ev.push({id:a[0],k:a[1],c:a[2],mi:a[3],gi:a[4],ts:a[5],t:a[6],nm:a[7]||'',by:me||''}));
 const rm=new Set();ev.forEach(e=>{if(e.k==='rem')rm.add(e.c.split('|')[1])});
 ERR=ev.filter(e=>e.k==='add'&&!rm.has(e.id));HIST=ev.map(e=>e.k==='rem'?{...e,c:e.c.split('|')[0]}:e).sort((a,b)=>b.ts-a.ts)}
@@ -320,10 +321,10 @@ function wErr(e){if(e&&e.code==='invalid_argument'){canW=false;lock();msg('Você
 function lock(){['add','rem','code','nome','dt'].forEach(id=>$(id).disabled=!canW);render()}
 function push(a){myEv.push(a);derive();build();render();flush()}
 async function flush(){if(!db||!ready||busy)return;busy=true;
-try{while(true){const snap=myEv.slice();const k=myKey;await db.doc('lotes/'+k).set({d:DIA,by:me||'',op:OP,n:myN,ev:snap});
+try{while(true){const snap=myEv.slice();const k=myKey;await db.doc('lotes/'+k).set({d:DIA,by:me||'',op:OP,n:myN,ev:snap.map(a=>JSON.stringify(a))});
 if(myEv.length===snap.length&&k===myKey)break}
 if(myEv.length>=2500){myN++;myKey=`${DIA}_${sid(me)}_${myN}`;myEv=[]}}
-catch(x){wErr(x)}busy=false}
+catch(x){console.error(x);wErr(x);setTimeout(()=>{const m=document.getElementById('dMsg');if(m){m.textContent='Erro ao salvar: '+(x&&x.message||x);m.className='msg e'}},50)}busy=false}
 function add(){if(!db){msg(document.getElementById('sync').textContent.includes('Firebase')?'Configure o Firebase no arquivo antes de usar (veja o LEIA-ME).':'Sem conexão com o banco: entre na sua conta Claude e recarregue a página.','e');return}
 if(!ready){msg('Carregando os dados de hoje… tente de novo em alguns segundos.','e');return}
 if(!OP){msg('Digite seu nome no topo antes de lançar.','e');$('op').focus();return}
@@ -395,8 +396,8 @@ let unsub=null;
 function sub(){if(unsub)unsub();DIA=day(Date.now());ready=false;myEv=[];myN=0;myKey=`${DIA}_${sid(me)}_0`;LOTES=[];derive();build();render();
 unsub=db.collection('lotes').where('d','==',DIA).onSnapshot(s=>{clearTimeout(tmr);LOTES=s.docs.map(d=>({key:d.id,...d.data()}));
 if(!ready){const mine=LOTES.filter(L=>L.key.startsWith(`${DIA}_${sid(me)}_`)).sort((a,b)=>b.n-a.n)[0];
-if(mine){myN=mine.n;myKey=mine.key;myEv=(mine.ev||[]).slice();if(myEv.length>=2500){myN++;myKey=`${DIA}_${sid(me)}_${myN}`;myEv=[]}}ready=true;if(canW)sy.textContent='sincronizado ✓ · dados de hoje'}
-else if(ready){const mine=LOTES.find(L=>L.key===myKey);if(mine&&!busy&&(mine.ev||[]).length>myEv.length)myEv=mine.ev.slice()}
+if(mine){myN=mine.n;myKey=mine.key;myEv=evs(mine);if(myEv.length>=2500){myN++;myKey=`${DIA}_${sid(me)}_${myN}`;myEv=[]}}ready=true;if(canW)sy.textContent='sincronizado ✓ · dados de hoje'}
+else if(ready){const mine=LOTES.find(L=>L.key===myKey);if(mine&&!busy&&(mine.ev||[]).length>myEv.length)myEv=evs(mine)}
 derive();build();render();loadProf()},e=>{clearTimeout(tmr);sy.textContent='conexão perdida — recarregue a página'})}
 sub();
 setInterval(()=>{if(day(Date.now())!==DIA)sub()},30000);
